@@ -4,7 +4,7 @@
 (() => {
 'use strict';
 
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.1.2';
 const STORE_KEY = 'nutri.v1';
 
 /* ---------------- Constants ---------------- */
@@ -34,8 +34,8 @@ const ACCENTS = {
   amber:    { light: '#b7791f', dark: '#d9a03f' },
 };
 
-const GEMINI_DEFAULT_MODEL = 'gemini-flash-latest';
-const GEMINI_FALLBACKS = ['gemini-flash-latest', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-flash-lite-latest'];
+const GEMINI_DEFAULT_MODEL = 'gemini-3.1-flash-lite';
+const GEMINI_FALLBACKS = ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest', 'gemini-flash-latest'];
 
 const DEFAULT_SETTINGS = {
   theme: 'system',
@@ -44,7 +44,7 @@ const DEFAULT_SETTINGS = {
   ai: {
     provider: 'gemini',
     geminiKey: '', geminiModel: GEMINI_DEFAULT_MODEL,
-    oaBase: 'https://api.groq.com/openai/v1', oaKey: '', oaModel: '',
+    oaBase: 'https://openrouter.ai/api/v1', oaKey: '', oaModel: '',
   },
   prefs: { confirm: false, water: true, glass: 250, recent: true, notes: '' },
   weight: { unit: 'kg', goal: 0, show: true },
@@ -108,6 +108,7 @@ function normalize(raw) {
   const s = isObj(raw) ? raw : {};
   const settings = deepMerge(clone(DEFAULT_SETTINGS), s.settings);
   if (!ACCENTS[settings.accent]) settings.accent = DEFAULT_SETTINGS.accent;
+  if (settings.ai.oaBase === 'https://api.groq.com/openai/v1' && !settings.ai.oaKey) settings.ai.oaBase = 'https://openrouter.ai/api/v1';
   const days = {};
   if (isObj(s.days)) {
     for (const [k, d] of Object.entries(s.days)) {
@@ -789,7 +790,7 @@ async function fetchJSON(url, opts, timeoutMs = 60000) {
   let res;
   try { res = await fetch(url, { ...opts, signal: ctrl.signal }); }
   catch (err) {
-    if (err.name === 'AbortError') throw new AIError('The AI took too long to answer. Please try again.', 0, true);
+    if (err.name === 'AbortError') throw new AIError('The AI took too long to answer. Please try again, or pick a “flash-lite” model in Settings.', 408, true);
     throw new AIError(navigator.onLine === false ? 'You are offline. Connect to the internet to use the AI.' : 'Could not reach the AI service. Check your internet connection and try again.', 0, true);
   } finally { clearTimeout(timer); }
   let data = null;
@@ -803,24 +804,31 @@ function friendlyHttpError(status, msg, provider) {
   if (status === 401) return new AIError('Your API key was rejected. Re-copy it into Settings → AI assistant.', status);
   if (status === 403) return new AIError(`Access denied by ${provider}. Make sure the key is correct and the API is enabled for it.`, status);
   if (status === 429) return new AIError('Free-tier limit reached for now. Wait a minute and try again (daily limits reset overnight).', status, true);
+  if (status === 402) return new AIError('This model isn’t free (or your credit balance is empty). In Settings, pick a model whose name ends in “:free”.', status);
   if (status === 404) return new AIError(`Model not found: ${msg || ''}`, status, true);
   if (status >= 500) return new AIError(`${provider} is busy right now. Try again in a moment.`, status, true);
   return new AIError(`${provider} error (${status}): ${msg || 'unknown error'}`, status, false, msg);
 }
 
-async function callGemini(system, user, model, key, useSchema) {
+async function callGemini(system, user, model, key, useSchema, limitThinking, timeoutMs = window.__nutriTimeoutMs || 45000) {
   model = model.replace(/^models\//, '').trim();
+  // Newer Gemini models "think" before answering, which is slow and unnecessary for food logging.
+  const thinkingConfig = /gemini-2\.5/.test(model) ? { thinkingBudget: 0 } : { thinkingLevel: 'low' };
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const body = {
     systemInstruction: { parts: [{ text: system }] },
     contents: [{ role: 'user', parts: [{ text: user }] }],
-    generationConfig: { temperature: 0.2, responseMimeType: 'application/json', ...(useSchema ? { responseSchema: RESPONSE_SCHEMA } : {}) },
+    generationConfig: {
+      temperature: 0.2, responseMimeType: 'application/json',
+      ...(useSchema ? { responseSchema: RESPONSE_SCHEMA } : {}),
+      ...(limitThinking ? { thinkingConfig } : {}),
+    },
   };
   const { res, data } = await fetchJSON(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
     body: JSON.stringify(body),
-  });
+  }, timeoutMs);
   if (!res.ok) throw friendlyHttpError(res.status, data?.error?.message, 'Gemini');
   const cand = data?.candidates?.[0];
   if (!cand) {
@@ -902,21 +910,28 @@ async function askAI(userPrompt) {
   }
   const key = ai.geminiKey.trim();
   const models = [...new Set([(ai.geminiModel || '').trim() || GEMINI_DEFAULT_MODEL, ...GEMINI_FALLBACKS])];
+  // Request variants, from best to most compatible. A 400 "bad request" moves on to the next variant
+  // (some models don't accept the thinking setting or the schema).
+  const variants = [{ schema: true, think: true }, { schema: true, think: false }, { schema: false, think: false }];
+  const started = Date.now();
   let lastErr;
   for (const model of models) {
+    if (lastErr && Date.now() - started > 100000) break; // don't keep you waiting forever
     try {
-      let text;
-      try { text = await callGemini(SYSTEM_PROMPT, userPrompt, model, key, true); }
-      catch (err) {
-        // Some models reject the schema format — retry once with plain JSON mode.
-        if (err.status === 400 && /schema|response_?mime|invalid json payload|unknown name/i.test(err.raw || err.message)) {
-          text = await callGemini(SYSTEM_PROMPT, userPrompt, model, key, false);
-        } else throw err;
+      let text, vErr;
+      for (const v of variants) {
+        try { text = await callGemini(SYSTEM_PROMPT, userPrompt, model, key, v.schema, v.think); vErr = null; break; }
+        catch (err) {
+          vErr = err;
+          if (!(err.status === 400 && !/api key/i.test(err.raw || err.message))) throw err;
+        }
       }
+      if (vErr) throw vErr;
       return { data: parseAIJSON(text), model };
     } catch (err) {
       lastErr = err;
-      if (!(err.status === 404 || err.status === 429 || err.status >= 500)) throw err;
+      // Model missing, busy, rate-limited or too slow → try the next model.
+      if (!(err.status === 404 || err.status === 408 || err.status === 429 || err.status >= 500)) throw err;
     }
   }
   throw lastErr;
@@ -1302,6 +1317,8 @@ async function loadModels(provider) {
       const { res, data } = await fetchJSON(ai.oaBase.trim().replace(/\/+$/, '') + '/models', { headers: { Authorization: `Bearer ${ai.oaKey.trim()}` } }, 20000);
       if (!res.ok) throw friendlyHttpError(res.status, data?.error?.message, 'The AI provider');
       names = (data?.data || []).map(m => m.id).filter(Boolean).sort();
+      // On OpenRouter, only show the free models (IDs ending in ":free").
+      if (/openrouter\.ai/i.test(ai.oaBase)) names = names.filter(n => n.endsWith(':free'));
     }
     if (!names.length) throw new AIError('No suitable models found for this key.');
     const current = provider === 'gemini' ? ai.geminiModel : ai.oaModel;
@@ -1318,19 +1335,23 @@ async function testAI() {
   const btn = $('#test-ai');
   if (!aiConfigured()) { out.className = 'hint bad'; out.textContent = S().ai.provider === 'gemini' ? 'Paste your Gemini API key first.' : S().ai.provider === 'claude' ? 'Claude is only available inside the Claude app.' : 'Fill in base URL, key and model first.'; return; }
   btn.disabled = true; btn.textContent = 'Testing…'; out.className = 'hint'; out.textContent = '';
+  const t0 = Date.now();
+  const tick = setInterval(() => { const sec = Math.round((Date.now() - t0) / 1000); btn.textContent = `Testing… ${sec}s`; if (sec >= 15) out.textContent = 'Still waiting for Gemini — keep the app open. If one model is slow, the app tries a faster one.'; }, 1000);
   try {
     const prompt = `Log date: ${todayKey()}\n\nCurrent food log for this day (JSON): []\n\nNew message from the user:\n"""1 medium banana"""`;
     const { data, model } = await askAI(prompt);
     const ops = sanitizeOps(data, '0000-00-00');
     const item = ops.add[0];
     out.className = 'hint ok';
-    out.textContent = item
+    const secs = ((Date.now() - t0) / 1000).toFixed(1);
+    out.textContent = (model !== (S().ai.provider === 'gemini' ? (S().ai.geminiModel || GEMINI_DEFAULT_MODEL) : model) ? `(Your model didn't answer, so the app used ${model}. Tip: set Model to ${model}.) ` : '') + `[${secs}s] ` + (item
       ? `✓ Working (model: ${model}). Test: “${item.name}” ≈ ${item.kcal} kcal, ${item.carbs} g carbs.`
-      : `✓ Connected (model: ${model}), but the reply had no items. Logging should still work.`;
+      : `✓ Connected (model: ${model}), but the reply had no items. Logging should still work.`);
   } catch (err) {
     out.className = 'hint bad';
     out.textContent = '✗ ' + (err.message || 'Failed');
   } finally {
+    clearInterval(tick);
     btn.disabled = false; btn.textContent = 'Test connection';
   }
 }

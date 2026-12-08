@@ -213,7 +213,7 @@
         <div class="row"><label for="ai-provider">Provider</label>
           <select id="ai-provider">
             <option value="gemini">Google Gemini (free)</option>
-            <option value="openai">OpenAI-compatible (Groq, OpenRouter…)</option>
+            <option value="openai">OpenRouter (free models) / other</option>
             <option value="claude" id="opt-claude" hidden disabled>Claude (inside the Claude app)</option>
           </select></div>
         <div id="claude-fields" class="hint" hidden>Using Claude from this chat — no key needed. This only works while the app is open inside Claude; on your phone, switch to Google Gemini.</div>
@@ -229,12 +229,12 @@
               <button class="small-btn" id="load-gemini-models">Load list</button>
             </div>
             <div class="chips wrap" id="gemini-model-list"></div>
-            <div class="hint">Leave as <b>gemini-flash-latest</b> unless you have a reason to change it. If it fails, the app automatically tries other free models.</div>
+            <div class="hint">Recommended: <b>gemini-3.1-flash-lite</b> — fast and cheapest. If your model fails or is slow, the app automatically tries other models.</div>
           </div>
         </div>
         <div id="openai-fields" hidden>
           <div class="row stack"><label for="oa-base">Base URL</label>
-            <input id="oa-base" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://api.groq.com/openai/v1"></div>
+            <input id="oa-base" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://openrouter.ai/api/v1"></div>
           <div class="row stack"><label for="oa-key">API key</label>
             <div class="input-with-btn">
               <input id="oa-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false">
@@ -245,7 +245,8 @@
               <input id="oa-model" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Model name">
               <button class="small-btn" id="load-oa-models">Load list</button>
             </div>
-            <div class="chips wrap" id="oa-model-list"></div></div>
+            <div class="chips wrap" id="oa-model-list"></div>
+            <div class="hint">For OpenRouter: get a free key at openrouter.ai (no card needed), paste it above, tap <b>Load list</b> and pick a model ending in <b>:free</b>. Free models allow 50 messages a day.</div></div>
         </div>
         <button class="secondary-btn" id="test-ai">Test connection</button>
         <div class="hint" id="test-result"></div>
