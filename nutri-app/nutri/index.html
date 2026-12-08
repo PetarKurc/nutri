@@ -80,7 +80,7 @@
             <div class="muted small" id="wt-sub">Weigh yourself each morning</div>
           </div>
           <form class="wt-form" id="wt-form" autocomplete="off">
-            <div class="unit-input"><input id="wt-input" type="number" inputmode="decimal" step="0.1" min="0" placeholder="0.0" aria-label="Weight"><span class="wt-unit-label">kg</span></div>
+            <div class="unit-input"><input id="wt-input" type="text" inputmode="decimal" autocomplete="off" step="0.1" min="0" placeholder="0.0" aria-label="Weight"><span class="wt-unit-label">kg</span></div>
             <button class="primary-btn wt-save" type="submit">Save</button>
           </form>
           <button class="wt-value" id="wt-value" type="button" hidden aria-label="Edit weight"></button>
@@ -186,8 +186,8 @@
         <div class="row"><label for="p-sex">Sex</label>
           <select id="p-sex"><option value="male">Male</option><option value="female">Female</option></select></div>
         <div class="row"><label for="p-age">Age</label><input id="p-age" type="number" inputmode="numeric" min="13" max="100" placeholder="years"></div>
-        <div class="row"><label for="p-height">Height</label><input id="p-height" type="number" inputmode="decimal" min="100" max="250" placeholder="cm"></div>
-        <div class="row"><label for="p-weight">Weight</label><input id="p-weight" type="number" inputmode="decimal" min="30" max="300" placeholder="kg"></div>
+        <div class="row"><label for="p-height">Height</label><input id="p-height" type="text" inputmode="decimal" autocomplete="off" min="100" max="250" placeholder="cm"></div>
+        <div class="row"><label for="p-weight">Weight</label><input id="p-weight" type="text" inputmode="decimal" autocomplete="off" min="30" max="300" placeholder="kg"></div>
         <div class="row"><label for="p-activity">Activity</label>
           <select id="p-activity">
             <option value="1.2">Sedentary (desk job)</option>
@@ -262,7 +262,7 @@
           </div>
         </div>
         <div class="row"><label for="wt-goal-input">Goal weight</label>
-          <div class="unit-input"><input id="wt-goal-input" type="number" inputmode="decimal" step="0.1" min="0" placeholder="none"><span class="wt-unit-label">kg</span></div></div>
+          <div class="unit-input"><input id="wt-goal-input" type="text" inputmode="decimal" autocomplete="off" step="0.1" min="0" placeholder="none"><span class="wt-unit-label">kg</span></div></div>
         <div class="row"><label for="pref-weight">Show on Today</label>
           <label class="switch"><input type="checkbox" id="pref-weight"><span></span></label></div>
       </section>
@@ -379,7 +379,7 @@
       <div class="form">
         <div class="grid-2">
           <div class="row stack"><label for="ws-date">Date</label><input id="ws-date" type="date" required></div>
-          <div class="row stack"><label for="ws-weight">Weight (<span class="wt-unit-label">kg</span>)</label><input id="ws-weight" type="number" inputmode="decimal" step="0.1" min="0" required></div>
+          <div class="row stack"><label for="ws-weight">Weight (<span class="wt-unit-label">kg</span>)</label><input id="ws-weight" type="text" inputmode="decimal" autocomplete="off" step="0.1" min="0" required></div>
         </div>
         <div class="hint" id="ws-hint"></div>
       </div>

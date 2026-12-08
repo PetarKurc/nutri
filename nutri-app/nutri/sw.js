@@ -1,7 +1,7 @@
 /* Offline support: caches the app's own files so it opens instantly and works without internet.
    AI requests (to other domains) are never cached or touched.
    When you change any file, bump VERSION so phones pick up the update. */
-const VERSION = 'nutri-v1.1.2';
+const VERSION = 'nutri-v1.1.3';
 const ASSETS = [
   './', './index.html', './styles.css', './app.js', './manifest.webmanifest',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',

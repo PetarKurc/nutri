@@ -4,7 +4,7 @@
 (() => {
 'use strict';
 
-const APP_VERSION = '1.1.2';
+const APP_VERSION = '1.1.3';
 const STORE_KEY = 'nutri.v1';
 
 /* ---------------- Constants ---------------- */
@@ -672,7 +672,7 @@ function openEntrySheet(id) {
   $('#e-meal').value = e ? e.meal : (viewDate === todayKey() ? mealForTime() : 'snack');
   $('#e-nutrients').innerHTML = NUTRIENTS.map(n => `
     <div class="row stack"><label for="e-${n.key}">${n.label} (${n.unit})</label>
-    <input id="e-${n.key}" type="number" inputmode="decimal" min="0" step="any" value="${e ? (n.unit === 'kcal' ? Math.round(e[n.key]) : round1(e[n.key])) : ''}" placeholder="0"></div>`).join('');
+    <input id="e-${n.key}" type="text" inputmode="decimal" autocomplete="off" min="0" step="any" value="${e ? (n.unit === 'kcal' ? Math.round(e[n.key]) : round1(e[n.key])) : ''}" placeholder="0"></div>`).join('');
   $('#e-delete').hidden = !e;
   $('#entry-sheet').hidden = false;
   if (!e) setTimeout(() => $('#e-name').focus(), 50);
